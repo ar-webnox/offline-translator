@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf-8"><title>S3 OPFS</title><body>
+<script type="module">
+const out = { name: "S3 OPFS storage + resumable download + streaming hash", secureContext: isSecureContext, checks: {} };
+window.__spike = { done: false, out };
+const workerSrc = `
+importScripts("${location.origin}/hash/sha256.umd.min.js");
+const MB = 1048576;
+async function sha256Stream(handleFile, onProgress) {
+  const h = await hashwasm.createSHA256();
+  const reader = handleFile.stream().getReader();
+  for (;;) { const { value, done } = await reader.read(); if (done) break; h.update(value); }
+  return h.digest("hex");
+}
+async function download(url, name, dir, { abortAfter, size }) {
+  // Resumable: continue from bytes already on disk. Writes through a sync access handle (worker-only, fastest).
+  const fh = await dir.getFileHandle(name, { create: true });
+  const ah = await fh.createSyncAccessHandle();
+  let have = ah.getSize();
+  const ac = new AbortController();
+  const res = await fetch(url, { headers: have ? { Range: "bytes=" + have + "-" } : {}, signal: ac.signal });
+  if (have && res.status !== 206) { ah.truncate(0); have = 0; }
+  const reader = res.body.getReader();
+  let aborted = false;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      ah.write(value, { at: have }); have += value.byteLength;
+      if (abortAfter && have >= abortAfter) { aborted = true; ac.abort(); break; }
+    }
+  } catch (e) { aborted = true; }
+  ah.flush(); const final = ah.getSize(); ah.close();
+  return { final, aborted };
+}
+self.onmessage = async (e) => {
+  const { sizeMb } = e.data; const r = {};
+  try {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle("spike-models", { create: true });
+    const name = "blob-" + sizeMb + ".bin";
+    try { await dir.removeEntry(name); } catch {}
+    const size = sizeMb * MB;
+    const expected = (await (await fetch("${location.origin}/blob/" + sizeMb + "/sha256")).text()).trim();
+    // 1) interrupted download at ~40%
+    let t0 = performance.now();
+    const part = await download("${location.origin}/blob/" + sizeMb, name, dir, { abortAfter: Math.floor(size * 0.4) });
+    r.partialBytes = part.final; r.partialWasAborted = part.aborted;
+    // 2) resume with Range
+    const full = await download("${location.origin}/blob/" + sizeMb, name, dir, {});
+    r.downloadMsTotal = Math.round(performance.now() - t0);
+    r.finalBytes = full.final; r.sizeCorrect = full.final === size;
+    // 3) streaming hash verify (no whole-file buffer)
+    t0 = performance.now();
+    const file = await (await dir.getFileHandle(name)).getFile();
+    const got = await sha256Stream(file);
+    r.hashMs = Math.round(performance.now() - t0);
+    r.hashMatches = got === expected;
+    // 4) read back full into memory (what a naive loader would do) – measure
+    t0 = performance.now();
+    const ab = await file.arrayBuffer(); r.arrayBufferMs = Math.round(performance.now() - t0); r.arrayBufferBytes = ab.byteLength;
+    // 5) delete
+    await dir.removeEntry(name);
+    r.deleted = true;
+  } catch (err) { r.error = String(err && err.message || err); }
+  postMessage(r);
+};`;
+try {
+  out.checks.opfsApi = !!(navigator.storage && navigator.storage.getDirectory);
+  const est0 = await navigator.storage.estimate();
+  out.checks.quotaMB = Math.round(est0.quota / 1048576); out.checks.usageBeforeMB = Math.round(est0.usage / 1048576);
+  out.checks.persistGranted = await navigator.storage.persist();
+  out.checks.persistedNow = await navigator.storage.persisted();
+  const url = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
+  const w = new Worker(url);
+  const sizeMb = Number(new URLSearchParams(location.search).get("mb") || 96);
+  out.checks.download = await new Promise((res, rej) => { w.onmessage = e => res(e.data); w.onerror = e => rej(new Error(e.message)); w.postMessage({ sizeMb }); setTimeout(() => rej(new Error("timeout 240s")), 240000); });
+  out.checks.sizeMb = sizeMb;
+  // main-thread createWritable path (used by simpler code paths / Safari differences)
+  const root = await navigator.storage.getDirectory();
+  const fh = await root.getFileHandle("main-writable.bin", { create: true });
+  out.checks.mainThreadCreateWritable = typeof fh.createWritable === "function";
+  out.checks.workerSyncAccessHandle = out.checks.download && !out.checks.download.error;
+  await root.removeEntry("main-writable.bin");
+  const est1 = await navigator.storage.estimate(); out.checks.usageAfterMB = Math.round(est1.usage / 1048576);
+  w.terminate();
+} catch (e) { out.error = String(e.message || e); }
+window.__spike.done = true;
+</script>

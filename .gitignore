@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-fixture
+public/engines
+.env.local
+shots
+spikes/assets/s2-worker.js
+*.log

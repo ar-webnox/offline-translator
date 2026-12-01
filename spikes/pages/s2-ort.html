@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>S2 ORT</title><body>
+<script type="module">
+const out = { name: "S2 ONNX Runtime Web / Transformers.js in Worker", crossOriginIsolated, checks: {} };
+window.__spike = { done: false, out };
+try {
+  const w = new Worker("/assets/s2-worker.js", { type: "module" });
+  out.checks = await new Promise((res, rej) => { w.onmessage = e => res(e.data); w.onerror = e => rej(new Error("worker error: " + (e.message || "module load failed"))); w.postMessage({ origin: location.origin, threads: crossOriginIsolated ? 4 : 1 }); setTimeout(() => rej(new Error("timeout 60s")), 60000); });
+  w.terminate();
+} catch (e) { out.error = String(e.message || e); }
+window.__spike.done = true;
+</script>

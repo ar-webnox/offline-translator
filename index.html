@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%APP_NAME%</title>
+    <meta name="description" content="%APP_TAGLINE%" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <script>
+      // Apply persisted theme + direction before first paint (prevents a flash of the wrong theme).
+      (function () {
+        try {
+          var s = JSON.parse(localStorage.getItem("studio.settings") || "{}").state || {};
+          var theme = s.theme || "system";
+          var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+          var d = document.documentElement;
+          d.dataset.theme = dark ? "dark" : "light";
+          var loc = s.uiLocale || "en";
+          d.lang = loc;
+          d.dir = loc === "ar" || loc === "ur" ? "rtl" : "ltr";
+          var m = document.createElement("meta");
+          m.name = "theme-color";
+          m.content = dark ? "#12151A" : "#F4F5F3";
+          document.head.appendChild(m);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

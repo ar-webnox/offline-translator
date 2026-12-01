@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>S1 Bergamot</title><body>
+<script type="module">
+const out = { name: "S1 Bergamot WASM in Worker", crossOriginIsolated, checks: {} };
+window.__spike = { done: false, out };
+const simd = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));
+out.checks.wasmSimd = simd;
+try {
+  const t0 = performance.now();
+  const w = new Worker("/bergamot/translator-worker.js");
+  let id = 0; const pending = new Map();
+  w.onmessage = (e) => { const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); e.data.error ? p.rej(e.data.error) : p.res(e.data.result); };
+  w.onerror = (e) => out.workerError = String(e.message || e);
+  const call = (name, ...args) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); w.postMessage({ id: i, name, args }); });
+  await Promise.race([call("initialize", { cacheSize: 0 }), new Promise((_, r) => setTimeout(() => r(new Error("init timeout 60s")), 60000))]);
+  out.checks.workerInitMs = Math.round(performance.now() - t0);
+  out.checks.wasmRuntimeInitialized = true;
+  // Ask for a model that is not installed: must fail cleanly (proves message protocol + error path work)
+  try { await call("loadTranslationModel", { from: "en", to: "xx" }, { model: new ArrayBuffer(8), shortlist: new ArrayBuffer(8), vocabs: [new ArrayBuffer(8)] }); out.checks.badModelRejected = false; }
+  catch (e) { out.checks.badModelRejected = true; out.checks.badModelError = String(e && e.message || e).slice(0, 160); }
+  w.terminate();
+} catch (e) { out.error = String(e && e.message || e); }
+window.__spike.done = true;
+</script>

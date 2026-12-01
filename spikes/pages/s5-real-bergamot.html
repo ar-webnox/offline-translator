@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>S5 real Bergamot</title><body>
+<script type="module">
+const out = { name: "S5 real Bergamot translation (en→es, Mozilla model)", checks: {} };
+window.__spike = { done: false, out };
+try {
+  const w = new Worker("/bergamot/translator-worker.js");
+  let id = 0; const pending = new Map();
+  w.onmessage = (e) => { const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); e.data.error ? p.rej(e.data.error) : p.res(e.data.result); };
+  const call = (name, ...args) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); w.postMessage({ id: i, name, args }); });
+  const get = async (n) => (await fetch("/real/" + n)).arrayBuffer();
+  await call("initialize", { cacheSize: 0 });
+  const [model, shortlist, vocab] = await Promise.all([get("model.enes.intgemm.alphas.bin"), get("lex.50.50.enes.s2t.bin"), get("vocab.enes.spm")]);
+  let t0 = performance.now();
+  await call("loadTranslationModel", { from: "en", to: "es" }, { model, shortlist, vocabs: [vocab, vocab] });
+  out.checks.loadMs = Math.round(performance.now() - t0);
+  const texts = ["The weather is beautiful today, so we are going to the park.", "Where is the nearest train station?", "I would like a cup of coffee, please."];
+  t0 = performance.now();
+  const res = await call("translate", { models: [{ from: "en", to: "es" }], texts: texts.map((text) => ({ text, html: false })) });
+  out.checks.translateMs = Math.round(performance.now() - t0);
+  out.checks.translations = res.map((r, i) => [texts[i], r.target.text]);
+  out.checks.heapMB = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
+  w.terminate();
+} catch (e) { out.error = JSON.stringify(e && e.message ? e.message : e).slice(0, 300); }
+window.__spike.done = true;
+</script>

@@ -1,0 +1,116 @@
+import json, hashlib, os
+from playwright.sync_api import sync_playwright, expect
+res = {}; errors = []
+def ok(name, cond, extra=""): res[name] = ("PASS" if cond else "FAIL") + (f" {extra}" if extra else "")
+P = "http://localhost:4173"; PF = "http://localhost:4174"; PD = "http://localhost:4175"
+body = os.urandom(2 * 1024 * 1024); sha = hashlib.sha256(body).hexdigest()
+def entry(id, frm, to, url="https://models.test/m.bin", size=len(body), s=sha, engine="bergamot"):
+    return {"id": id, "engine": engine, "from": frm, "to": to, "version": "test-1", "bytes": size, "license": "MPL-2.0", "quality": "good", "files": [{"path": "model.bin", "url": url, "bytes": size, "sha256": s}]}
+catalog = {"schema": 1, "models": [entry("en-ur", "en", "ur"), entry("ur-en", "ur", "en"), entry("en-ar", "en", "ar", size=31457280), entry("en-fr", "en", "fr")]}
+def route_catalog(ctx):
+    ctx.route("**/catalog.json", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(catalog)))
+    ctx.route("https://models.test/**", lambda r: r.fulfill(status=200, body=body, headers={"access-control-allow-origin": "*", "content-type": "application/octet-stream"}))
+
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
+
+    # ---- A. Translator behaviour, detection, RTL, theme persistence (production build)
+    ctx = b.new_context(viewport={"width": 1280, "height": 860}, permissions=["camera", "clipboard-read", "clipboard-write"])
+    pg = ctx.new_page(); pg.on("console", lambda m: errors.append(m.text[:160]) if m.type == "error" else None); pg.on("pageerror", lambda e: errors.append(str(e)[:160]))
+    pg.goto(P + "/translate"); pg.wait_for_load_state("networkidle")
+    ta = pg.locator("#source-text")
+    ta.fill("The quick brown fox jumps over the lazy dog near the river bank.")
+    pg.wait_for_timeout(500)
+    ok("detect-english", "English" in pg.locator("button[aria-label^='From']").inner_text() and "Detected" in pg.locator("button[aria-label^='From']").inner_text())
+    ok("counters", "13 words" in pg.locator("text=/\\d+ words · \\d+ characters/").first.inner_text(), pg.locator("text=/\\d+ words · \\d+ characters/").first.inner_text())
+    ok("translate-disabled-honest", pg.get_by_role("button", name="Translate").is_disabled())
+    ok("status-needs-model", pg.get_by_text("model isn’t installed").is_visible())
+    ta.fill("مجھے آج بازار جا کر تازہ سبزیاں اور پھل خریدنے ہیں کیونکہ گھر میں کچھ نہیں ہے"); pg.wait_for_timeout(500)
+    ok("detect-urdu", "Urdu" in pg.locator("button[aria-label^='From']").inner_text(), pg.locator("button[aria-label^='From']").inner_text().replace("\n", " "))
+    pg.screenshot(path="shots/x-urdu-detected.png")
+    # language picker
+    pg.locator("button[aria-label^='To']").click(); pg.get_by_placeholder("Search languages").fill("hin"); pg.wait_for_timeout(200)
+    ok("picker-search", pg.get_by_role("option", name="Hindi").is_visible()); pg.get_by_role("option", name="Hindi").click()
+    ok("picker-select", "Hindi" in pg.locator("button[aria-label^='To']").inner_text())
+    pg.get_by_role("button", name="Swap languages").click(); pg.wait_for_timeout(200)
+    ok("swap", "Hindi" in pg.locator("button[aria-label^='From']").inner_text(), pg.locator("button[aria-label^='From']").inner_text().replace("\n", " "))
+    pg.get_by_role("button", name="Clear").click(); ok("clear", ta.input_value() == "")
+    # theme persistence
+    pg.goto(P + "/settings"); pg.get_by_role("radio", name="Dark").click(); pg.reload(); pg.wait_for_load_state("networkidle")
+    ok("theme-persist-dark", pg.evaluate("document.documentElement.dataset.theme") == "dark")
+    # RTL Urdu UI
+    pg.get_by_role("radio", name="اردو").click(); pg.wait_for_timeout(300)
+    ok("rtl-dir", pg.evaluate("document.documentElement.dir") == "rtl" and pg.evaluate("document.documentElement.lang") == "ur")
+    ok("rtl-sidebar-right", pg.evaluate("document.querySelector('aside').getBoundingClientRect().left") > 600)
+    pg.goto(P + "/translate"); pg.wait_for_load_state("networkidle"); pg.screenshot(path="shots/x-rtl-ur-translate.png")
+    pg.goto(P + "/models"); pg.wait_for_load_state("networkidle"); pg.screenshot(path="shots/x-rtl-ur-models.png")
+    pg.evaluate("localStorage.clear()")
+    ctx.close()
+
+    # ---- B. Offline behaviour (service worker + airplane mode)
+    ctx = b.new_context(viewport={"width": 1280, "height": 860}); pg = ctx.new_page()
+    pg.goto(P + "/"); pg.wait_for_load_state("networkidle")
+    pg.wait_for_function("navigator.serviceWorker.getRegistration().then(r => !!(r && r.active))", timeout=20000)
+    pg.reload(); pg.wait_for_load_state("networkidle")
+    ok("sw-controls-page", pg.evaluate("!!navigator.serviceWorker.controller"))
+    ctx.set_offline(True)
+    for r in ("/", "/translate", "/models?tab=engines", "/settings"):
+        pg.goto(P + r); pg.wait_for_load_state("domcontentloaded"); pg.wait_for_timeout(600)
+        ok(f"offline-load {r}", pg.locator("main h1, main #source-text").first.count() > 0 and pg.locator("text=Offline").count() > 0)
+    pg.goto(P + "/translate"); pg.wait_for_timeout(400); pg.screenshot(path="shots/x-offline-translate.png")
+    pg.goto(P + "/settings"); pg.get_by_role("radio", name="العربية").click(); pg.wait_for_timeout(400)
+    ok("offline-fonts-arabic", pg.evaluate("document.fonts.check('16px \"Noto Naskh Arabic Variable\"', 'مرحبا')"))
+    ctx.close()
+
+    # ---- C. Mobile: nav sheet, camera capture, documents
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, permissions=["camera"]); pg = ctx.new_page()
+    pg.goto(P + "/"); pg.wait_for_load_state("networkidle")
+    pg.get_by_role("button", name="More").click(); pg.wait_for_timeout(300)
+    ok("mobile-more-sheet", pg.get_by_role("link", name="Translation Models").is_visible()); pg.screenshot(path="shots/x-mobile-more.png")
+    pg.get_by_role("link", name="Translation Models").click(); pg.wait_for_url("**/models"); ok("mobile-more-nav", True)
+    pg.goto(P + "/camera"); pg.get_by_role("button", name="Use camera").click(); pg.wait_for_selector("video", timeout=8000); pg.wait_for_timeout(1000)
+    pg.screenshot(path="shots/x-mobile-camera-live.png")
+    pg.get_by_role("button", name="Capture").click(); pg.wait_for_selector("img[alt^='Captured']", timeout=5000); ok("camera-capture", True)
+    ok("ocr-disabled-honest", pg.get_by_role("button", name="Recognize text").is_disabled()); pg.screenshot(path="shots/x-mobile-camera-captured.png")
+    pg.goto(P + "/documents")
+    open("/tmp/a.txt", "w").write("hello"); open("/tmp/b.exe", "wb").write(b"MZ")
+    pg.set_input_files("input[type=file]", ["/tmp/a.txt", "/tmp/b.exe"]); pg.wait_for_timeout(300)
+    ok("docs-types", pg.get_by_text("Unsupported format").count() == 1 and pg.get_by_text("Waiting for an engine").count() == 1)
+    pg.screenshot(path="shots/x-mobile-documents.png")
+    ctx.close()
+
+    # ---- D. Catalog UI: real shipped catalog in production, fixture catalog on the dev server
+    ctx = b.new_context(viewport={"width": 1280, "height": 900}); pg = ctx.new_page()
+    pg.goto(P + "/models?tab=available"); pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(300)
+    ok("real-catalog-cards", pg.locator("article").count() >= 30, str(pg.locator("article").count()))
+    ok("download-enabled-for-integrated-engine", pg.locator("button:has-text('Download')").first.is_enabled())
+    pg.screenshot(path="shots/x-catalog-available.png")
+    pg.get_by_placeholder("Search languages").fill("french"); ok("catalog-filter", 0 < pg.locator("article").count() < 6)
+    ctx.close()
+    ctx = b.new_context(viewport={"width": 1280, "height": 700}); pg = ctx.new_page()
+    pg.goto(P + "/models?tab=storage"); pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(400); pg.screenshot(path="shots/x-storage.png")
+    ok("storage-real", pg.get_by_text("available to this app").is_visible())
+    ctx.close()
+
+    # ---- E. Real download → verify → install → remove (dev server exposes the manager)
+    ctx = b.new_context(viewport={"width": 1280, "height": 800}); route_catalog(ctx); pg = ctx.new_page()
+    pg.on("pageerror", lambda e: errors.append("dev: " + str(e)[:160]))
+    pg.goto(PD + "/models"); pg.wait_for_timeout(6000); pg.goto(PD + "/models"); pg.wait_for_load_state("networkidle"); pg.wait_for_function("window.__studio", timeout=20000)
+    r1 = pg.evaluate("(e) => window.__studio.modelManager.install(e)", entry("t-good", "en", "fr"))
+    ok("download-ok", r1 == {"ok": True}, json.dumps(r1))
+    size = pg.evaluate("""async () => { const r = await navigator.storage.getDirectory(); const d = await (await (await r.getDirectoryHandle('models')).getDirectoryHandle('t-good')).getFileHandle('model.bin'); return (await d.getFile()).size }""")
+    ok("opfs-size", size == len(body), str(size))
+    st = pg.evaluate("window.__studio.db.models.get('t-good').then(m => m.status)"); ok("status-installed", st == "installed", st)
+    bad = entry("t-bad", "en", "de", s="0" * 64)
+    r2 = pg.evaluate("(e) => window.__studio.modelManager.install(e)", bad)
+    st2 = pg.evaluate("window.__studio.db.models.get('t-bad').then(m => m.status)")
+    ok("tampered-rejected", r2.get("ok") is False and st2 == "failed", json.dumps(r2) + " " + st2)
+    pg.goto(PD + "/models"); pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(500)
+    ok("installed-tab-lists", pg.locator("article").count() == 2, str(pg.locator("article").count())); pg.screenshot(path="shots/x-installed.png")
+    pg.evaluate("window.__studio.modelManager.remove('t-good')"); pg.evaluate("window.__studio.modelManager.remove('t-bad')"); pg.wait_for_timeout(300)
+    left = pg.evaluate("""async () => { try { const r = await navigator.storage.getDirectory(); const m = await r.getDirectoryHandle('models'); let n = 0; for await (const _ of m.keys()) n++; return n } catch { return 0 } }""")
+    ok("remove-clears-opfs", left == 0, str(left))
+    ctx.close(); b.close()
+
+for k, v in res.items(): print(("✅" if v.startswith("PASS") else "❌"), k, "" if v == "PASS" else v)
+print("console/page errors:", errors or "none")

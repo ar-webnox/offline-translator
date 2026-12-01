@@ -1,0 +1,126 @@
+@import "@fontsource-variable/instrument-sans/wght.css";
+@import "@fontsource-variable/newsreader/opsz.css";
+@import "@fontsource-variable/noto-naskh-arabic/index.css";
+@import "@fontsource/noto-nastaliq-urdu/arabic-400.css";
+@import "@fontsource/noto-nastaliq-urdu/arabic-600.css";
+@import "tailwindcss";
+
+/* ───────────── Design tokens ─────────────
+   Direction: a proofreader's desk. Cool paper neutrals, ink text, one cobalt "blue pencil" accent
+   used only where something is selected, detected or actionable. */
+:root {
+  --bg: #f4f5f3;
+  --surface: #fbfbfa;
+  --sunken: #ebede9;
+  --line: #dcdfda;
+  --line-strong: #c3c8c0;
+  --ink: #15181b;
+  --ink-2: #444b52;
+  --ink-3: #5c636a;
+  --faint: #8b9198;
+  --accent: #2447c9;
+  --accent-strong: #1b37a1;
+  --accent-soft: #e5eafb;
+  --on-accent: #ffffff;
+  --ok: #1d7448;
+  --ok-soft: #e2f1e8;
+  --warn: #905306;
+  --warn-soft: #f6ead3;
+  --danger: #b0261d;
+  --danger-soft: #f8e1de;
+  --shadow-pop: 0 1px 2px rgb(21 24 27 / 0.06), 0 12px 32px -8px rgb(21 24 27 / 0.18);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #12151a;
+  --surface: #181c22;
+  --sunken: #0e1115;
+  --line: #272c34;
+  --line-strong: #394049;
+  --ink: #e8eaed;
+  --ink-2: #b0b6be;
+  --ink-3: #8f969f;
+  --faint: #636a73;
+  --accent: #8ca2ff;
+  --accent-strong: #a9baff;
+  --accent-soft: #1d2547;
+  --on-accent: #0b1130;
+  --ok: #5cc48f;
+  --ok-soft: #14291f;
+  --warn: #e5a44c;
+  --warn-soft: #2d2212;
+  --danger: #ff8f86;
+  --danger-soft: #331816;
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader Variable", ui-serif, Georgia, "Times New Roman", serif;
+  --shadow-pop: var(--shadow-pop);
+}
+
+/* Script-aware text: only elements that explicitly declare lang="ar|fa|ur" (translated content) get
+   purpose-made faces. UI chrome keeps the interface font. */
+:not(html)[lang="ar"], :not(html)[lang="fa"] { font-family: "Noto Naskh Arabic Variable", var(--font-serif); line-height: 1.9; }
+:not(html)[lang="ur"] { font-family: "Noto Nastaliq Urdu", "Noto Naskh Arabic Variable", var(--font-serif); line-height: 2.2; }
+
+html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100dvh;
+  font-family: var(--font-sans); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+/* Interface chrome in Arabic/Urdu uses Naskh (Nastaliq is reserved for translated content). */
+html[lang="ar"] body, html[lang="ur"] body { font-family: "Noto Naskh Arabic Variable", var(--font-sans); line-height: 1.7; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+
+@layer base {
+  button { font: inherit; color: inherit; }
+  :where(a, button, input, textarea, select, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+}
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+.display { font-family: var(--font-serif); font-variation-settings: "opsz" 60; letter-spacing: -0.015em; }
+html[lang="ar"] .display, html[lang="ur"] .display { font-family: "Noto Naskh Arabic Variable", var(--font-serif); letter-spacing: 0; }
+.tabular { font-variant-numeric: tabular-nums; }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+
+@keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.anim-pop { animation: pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.anim-fade { animation: fade-in 160ms ease-out; }
+.anim-sheet { animation: sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.anim-toast { animation: toast-in 180ms ease-out; }
+.skeleton {
+  background: linear-gradient(90deg, var(--sunken) 30%, color-mix(in srgb, var(--line) 70%, var(--sunken)) 50%, var(--sunken) 70%);
+  background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  .skeleton { animation: none; }
+}

@@ -1,0 +1,139 @@
+{
+  "browser": "157.0.8103.78",
+  "s1-bergamot@plain": {
+    "name": "S1 Bergamot WASM in Worker",
+    "crossOriginIsolated": false,
+    "checks": {
+      "wasmSimd": true,
+      "workerInitMs": 282,
+      "wasmRuntimeInitialized": true,
+      "badModelRejected": true,
+      "badModelError": "Aborted(). Build with -s ASSERTIONS=1 for more info."
+    },
+    "console": [
+      "[2026-11-29 03:33:14] Error: SentencePiece vocabulary error: Internal: /src/3rd_party/marian-dev/src/3rd_party/sentencepiece/src/sentencepiece_processor.cc(73) [model_proto->ParseFromArray(serialized.",
+      "[2026-11-29 03:33:14] Error: Aborted from virtual size_t marian::SentencePieceVocab::loadFromSerialized(const marian::string_view &) in /src/3rd_party/marian-dev/src/data/sentencepiece_vocab.cpp:320",
+      "Callstacks not supported in WASM or Android builds currently",
+      "Aborted()"
+    ]
+  },
+  "s2-ort@plain": {
+    "name": "S2 ONNX Runtime Web / Transformers.js in Worker",
+    "crossOriginIsolated": false,
+    "checks": {
+      "transformersVersion": "4.3.2",
+      "hasPipeline": true,
+      "hasModelRegistry": true,
+      "hasUseWasmCache": true,
+      "defaultRemoteHost": "https://huggingface.co/",
+      "sessionMs": 1727,
+      "output": [
+        81,
+        91,
+        101,
+        111
+      ],
+      "outputCorrect": true,
+      "requestedThreads": 1,
+      "gpuApiInWorker": true,
+      "gpuAdapter": false
+    },
+    "console": []
+  },
+  "s3-opfs@plain": {
+    "name": "S3 OPFS storage + resumable download + streaming hash",
+    "secureContext": true,
+    "checks": {
+      "opfsApi": true,
+      "quotaMB": 10240,
+      "usageBeforeMB": 0,
+      "persistGranted": false,
+      "persistedNow": false,
+      "download": {
+        "partialBytes": 41943040,
+        "partialWasAborted": true,
+        "downloadMsTotal": 946,
+        "finalBytes": 100663296,
+        "sizeCorrect": true,
+        "hashMs": 606,
+        "hashMatches": true,
+        "arrayBufferMs": 114,
+        "arrayBufferBytes": 100663296,
+        "deleted": true
+      },
+      "sizeMb": 96,
+      "mainThreadCreateWritable": true,
+      "workerSyncAccessHandle": true,
+      "usageAfterMB": 0
+    },
+    "console": []
+  },
+  "s1-bergamot@isolated": {
+    "name": "S1 Bergamot WASM in Worker",
+    "crossOriginIsolated": true,
+    "checks": {
+      "wasmSimd": true,
+      "workerInitMs": 138,
+      "wasmRuntimeInitialized": true,
+      "badModelRejected": true,
+      "badModelError": "Aborted(). Build with -s ASSERTIONS=1 for more info."
+    },
+    "console": [
+      "[2026-11-29 03:33:18] Error: SentencePiece vocabulary error: Internal: /src/3rd_party/marian-dev/src/3rd_party/sentencepiece/src/sentencepiece_processor.cc(73) [model_proto->ParseFromArray(serialized.",
+      "[2026-11-29 03:33:18] Error: Aborted from virtual size_t marian::SentencePieceVocab::loadFromSerialized(const marian::string_view &) in /src/3rd_party/marian-dev/src/data/sentencepiece_vocab.cpp:320",
+      "Callstacks not supported in WASM or Android builds currently",
+      "Aborted()"
+    ]
+  },
+  "s2-ort@isolated": {
+    "name": "S2 ONNX Runtime Web / Transformers.js in Worker",
+    "crossOriginIsolated": true,
+    "checks": {
+      "transformersVersion": "4.3.2",
+      "hasPipeline": true,
+      "hasModelRegistry": true,
+      "hasUseWasmCache": true,
+      "defaultRemoteHost": "https://huggingface.co/",
+      "sessionMs": 1145,
+      "output": [
+        81,
+        91,
+        101,
+        111
+      ],
+      "outputCorrect": true,
+      "requestedThreads": 4,
+      "gpuApiInWorker": true,
+      "gpuAdapter": false
+    },
+    "console": []
+  },
+  "s3-opfs@isolated": {
+    "name": "S3 OPFS storage + resumable download + streaming hash",
+    "secureContext": true,
+    "checks": {
+      "opfsApi": true,
+      "quotaMB": 10240,
+      "usageBeforeMB": 0,
+      "persistGranted": false,
+      "persistedNow": false,
+      "download": {
+        "partialBytes": 41943040,
+        "partialWasAborted": true,
+        "downloadMsTotal": 1128,
+        "finalBytes": 100663296,
+        "sizeCorrect": true,
+        "hashMs": 662,
+        "hashMatches": true,
+        "arrayBufferMs": 120,
+        "arrayBufferBytes": 100663296,
+        "deleted": true
+      },
+      "sizeMb": 96,
+      "mainThreadCreateWritable": true,
+      "workerSyncAccessHandle": true,
+      "usageAfterMB": 0
+    },
+    "console": []
+  }
+}
