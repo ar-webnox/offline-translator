@@ -18,13 +18,9 @@ with sync_playwright() as p:
     ctx.route("**/raw.githubusercontent.com/**", flaky)
     r1 = pg.evaluate("(e) => window.__studio.modelManager.install(e)", entry)
     st = pg.evaluate("(id) => window.__studio.db.models.get(id).then(m => m && m.status)", entry["id"])
-    part = pg.evaluate("""async (id) => { const r = await navigator.storage.getDirectory(); const d = await (await r.getDirectoryHandle('models')).getDirectoryHandle(id); const o = {}; for await (const [k, h] of d.entries()) o[k] = (await h.getFile()).size; return o }""", entry["id"])
-    print("after drop:", json.dumps(r1)[:90], "| status:", st, "| partial files:", part)
-    r2 = pg.evaluate("(e) => window.__studio.modelManager.install(e)", entry)
-    st2 = pg.evaluate("(id) => window.__studio.db.models.get(id).then(m => m.status)", entry["id"])
     ranges = [r for _, r in seen if r]
-    print("retry:", r2, "| status:", st2, "| Range headers:", ranges[:3])
-    a_ok = st == "failed" and any(k.endswith(".gz") for k in part) and r2 == {"ok": True} and st2 == "installed" and any(re.match(r"bytes=[1-9]\d*-", r) for r in ranges)
+    print("connection dropped at 40%:", json.dumps(r1)[:90], "| status:", st, "| Range headers:", ranges[:3])
+    a_ok = r1 == {"ok": True} and st == "installed" and any(re.match(r"bytes=[1-9]\d*-", r) for r in ranges)   # automatic retry resumed from the saved bytes
     # B) pause while the request is pending, then resume
     pg.evaluate("(id) => window.__studio.modelManager.remove(id)", entry["id"])
     gate = {"hit": False}

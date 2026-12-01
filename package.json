@@ -4,14 +4,12 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "node scripts/prepare-engines.mjs && vite",
+    "build": "node scripts/prepare-engines.mjs && tsc -b && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "spike": "python3 spikes/run.py",
-    "predev": "node scripts/prepare-engines.mjs",
-    "prebuild": "node scripts/prepare-engines.mjs",
     "catalog": "node scripts/build-catalog.mjs",
     "verify:offline": "python3 spikes/verify-offline.py"
   },

@@ -8,7 +8,8 @@ import { ModelCard, type ModelView } from "@/components/ModelCard";
 import { ENGINE_CATALOG, isEngineIntegrated } from "@/engines/registry";
 import { probeCapabilities, type Capability } from "@/engines/capabilities";
 import { CatalogError, fetchCatalog, savedCatalog } from "@/models/catalog";
-import { modelManager, useModelStore } from "@/models/manager";
+import { entryOf, modelManager, useModelStore } from "@/models/manager";
+import { checkCompat } from "@/lib/compat";
 import { modelBytesOnDisk } from "@/models/opfs";
 import type { Catalog, CatalogEntry } from "@/models/types";
 import { LANGUAGES } from "@/lib/langs";
@@ -49,9 +50,23 @@ function useInstallActions(entries: CatalogEntry[]) {
   return { install, pause, cancel };
 }
 
+function CompatNotice() {
+  const compat = useMemo(checkCompat, []);
+  if (compat.ok) return null;
+  return (
+    <div className="mb-4"><Notice tone="danger" icon={<ShieldAlert size={17} />} title="This browser can’t install offline models">
+      Missing: {compat.missing.map((m) => `${m.label} – ${m.hint}`).join(" ")}
+    </Notice></div>
+  );
+}
+
 function InstalledTab({ onBrowse }: { onBrowse: () => void }) {
-  const { loaded, installed, progress } = useModelStore();
+  const { loaded, installed, progress, error } = useModelStore();
   const [target, setTarget] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState<string | null>(null);
+  const retry = async (id: string) => { const e = entryOf(installed.find((m) => m.id === id)!); if (!e) return toast.error("Can’t repair this model", "Download it again from Available."); const r = await modelManager.install(e); if (r.ok) toast.success("Model repaired"); else if (!r.paused) toast.error("Repair didn’t finish", r.message); };
+  const verify = async (id: string) => { setVerifying(id); const r = await modelManager.verify(id); setVerifying(null); r.ok ? toast.success("Model is intact", r.message) : toast.error("Model is damaged", r.message + " Use Try again to repair it."); };
+  if (error) return <Notice tone="danger" icon={<ShieldAlert size={17} />} title="Model records can’t be opened">{error}</Notice>;
   if (!loaded) return <div className="space-y-3"><Skeleton className="h-36 rounded-xl" /><Skeleton className="h-36 rounded-xl" /></div>;
   if (!installed.length) return (
     <EmptyState icon={<PackageOpen size={22} />} title="No models installed" action={<><Button variant="primary" onClick={onBrowse}>Browse available models</Button><ImportButton /></>}>
@@ -61,9 +76,10 @@ function InstalledTab({ onBrowse }: { onBrowse: () => void }) {
   const views: ModelView[] = installed.map((m) => ({ ...m, status: m.status, received: progress[m.id]?.received, error: m.error, comet: m.metrics?.comet22, quality: undefined }));
   return (
     <>
-      <div className="mb-4 flex justify-end"><ImportButton /></div>
+      <CompatNotice />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><p className="text-[13px] text-ink-3">{installed.length} model{installed.length === 1 ? "" : "s"} · <span className="tabular font-medium text-ink-2">{formatBytes(installed.reduce((a, m) => a + (m.status === "installed" ? m.bytes : 0), 0))}</span> on this device</p><ImportButton /></div>
       <div className="grid gap-3 lg:grid-cols-2">
-        {views.map((m) => <ModelCard key={m.id} model={m} onRemove={() => setTarget(m.id)} onExport={() => void modelManager.exportFiles(m.id).then((r) => !r.ok && toast.error("Export failed", r.message))} />)}
+        {views.map((m) => <ModelCard key={m.id} model={m} onInstall={() => void retry(m.id)} onPause={() => { const e = entryOf(installed.find((x) => x.id === m.id)!); if (e) modelManager.pause(e); }} onCancel={() => { const e = entryOf(installed.find((x) => x.id === m.id)!); if (e) void modelManager.cancel(e); }} onVerify={() => void verify(m.id)} verifying={verifying === m.id} onRemove={() => setTarget(m.id)} onExport={() => void modelManager.exportFiles(m.id).then((r) => !r.ok && toast.error("Export failed", r.message))} />)}
       </div>
       <Modal open={!!target} onOpenChange={(o) => !o && setTarget(null)} title="Remove this model?" description="The files are deleted from this device. You can download the model again later."
         footer={<><Button onClick={() => setTarget(null)}>Cancel</Button><Button variant="danger" onClick={async () => { const id = target!; setTarget(null); await modelManager.remove(id); toast.success("Model removed"); }}>Remove model</Button></>} />
@@ -90,7 +106,7 @@ function AvailableTab({ initialFrom, initialTo }: { initialFrom: string; initial
     .map((e) => {
       const rec = installed.find((m) => m.id === e.id);
       return { ...e, comet: e.metrics?.comet22, imported: rec?.imported, status: rec?.status ?? "available", received: progress[e.id]?.received, error: rec?.error,
-        blockedReason: isEngineIntegrated(e.engine) ? undefined : `The ${ENGINE_CATALOG.find((x) => x.id === e.engine)?.name ?? e.engine} engine isn’t integrated yet, so this model can’t be used.` };
+        blockedReason: !checkCompat().ok ? "This browser can’t install models (see the notice above)." : isEngineIntegrated(e.engine) ? undefined : `The ${ENGINE_CATALOG.find((x) => x.id === e.engine)?.name ?? e.engine} engine isn’t integrated yet, so this model can’t be used.` };
     }), [entries, q, from, to, installed, progress]);
 
   if (state.phase === "loading") return <div className="space-y-3" aria-busy="true"><Skeleton className="h-10 w-full max-w-md" /><Skeleton className="h-40 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div>;
@@ -102,6 +118,7 @@ function AvailableTab({ initialFrom, initialTo }: { initialFrom: string; initial
   const langs = LANGUAGES.filter((l) => entries.some((e) => e.from === l.code || e.to === l.code));
   return (
     <div className="space-y-4">
+      <CompatNotice />
       {state.stale ? <Notice tone="warn" icon={<WifiOff size={17} />} title="Showing the saved catalog">The catalog couldn’t be refreshed, so this is the copy saved on this device. Downloads need a connection; manual import works offline.</Notice> : null}
       {storage.supported && !storage.loading ? <p className="text-[13px] text-ink-3">Free on this device: <span className="tabular font-medium text-ink-2">{formatBytes(Math.max(0, storage.quota - storage.usage))}</span>. A model needs about twice its download size while it installs.</p> : null}
       <div className="flex flex-wrap items-center gap-2">

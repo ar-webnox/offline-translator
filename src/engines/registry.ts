@@ -1,5 +1,6 @@
 import type { InstalledModel } from "@/models/types";
-import { NoEngineError, type EngineDescriptor, type Route, type TranslateRequest, type TranslateResult, type TranslationEngine } from "./types";
+import { TranslateError } from "./errors";
+import { type EngineDescriptor, type Route, type TranslateRequest, type TranslateResult, type TranslationEngine } from "./types";
 
 /** Engines that are part of the approved architecture. `stage: "planned"` means NOT integrated – the UI must
  *  never present a planned engine as working. Step 3 flips Bergamot, Step 4 flips OPUS-MT. */
@@ -24,7 +25,7 @@ export function resolveRoute(from: string, to: string, installed: readonly Insta
 
 export async function translateText(req: TranslateRequest, installed: readonly InstalledModel[]): Promise<TranslateResult> {
   const route = resolveRoute(req.from, req.to, installed);
-  if (route.kind === "no-engine") throw new NoEngineError();
-  if (route.kind === "missing-model") throw new Error(`No installed model for ${req.from} → ${req.to}.`);
+  if (route.kind === "no-engine") throw new TranslateError("no-engine", "No translation engine is available in this browser.");
+  if (route.kind === "missing-model") throw new TranslateError("missing-model", `No installed model for ${req.from} → ${req.to}.`);
   return engines.get(route.engineId)!.translate(req);
 }

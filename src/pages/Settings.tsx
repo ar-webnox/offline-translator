@@ -52,7 +52,7 @@ export default function Settings() {
         </Section>
         <Section title="About">
           <Row title={brand.name} description={brand.tagline}><span className="tabular text-sm text-ink-3">Version {brand.version}</span></Row>
-          <Row title="Open-source and model licences" description="Translation models carry their own licences (for example MPL-2.0 and CC-BY-4.0). Each model’s licence is shown on its card and listed here once installed."><span /></Row>
+          <Row title="Open-source licences" description="Translation engine: Bergamot / Marian (MPL-2.0). Translation models: Mozilla Firefox Translations (MPL-2.0), shown on each model card. Language detection: franc (MIT). Interface: React (MIT), Radix UI (MIT), Dexie (Apache-2.0), Lucide (ISC). Model files are downloaded from a free public GitHub mirror, not from this site."><span /></Row>
         </Section>
       </div>
       <Modal open={wipe} onOpenChange={setWipe} title="Erase all local data?" description="This deletes history, favorites, downloaded models and settings. It can’t be undone."

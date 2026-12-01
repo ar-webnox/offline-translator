@@ -1,3 +1,4 @@
+import { probeWorkerStorage } from "@/lib/compat";
 export type CapState = "yes" | "no" | "unknown";
 export interface Capability { id: string; label: string; state: CapState; detail: string; why: string }
 
@@ -12,6 +13,8 @@ export async function probeCapabilities(): Promise<Capability[]> {
   out.push(c("opfs", "Model storage (OPFS)", !!navigator.storage?.getDirectory, "Origin private file system available", "Not available", "Where downloaded models are stored."));
   let persisted: boolean | null = null;
   try { persisted = (await navigator.storage?.persisted?.()) ?? null; } catch { persisted = null; }
+  out.push(c("sync", "Safe file writes in Workers", await probeWorkerStorage(), "Supported", "Not supported – models can’t be installed", "Used to write model files without loading them into memory."));
+  out.push(c("gzip", "Built-in gzip decompression", typeof DecompressionStream !== "undefined", "Supported", "Not supported – models can’t be installed", "Model downloads are compressed to save data."));
   out.push(c("persist", "Persistent storage", persisted, "Granted – the browser won’t evict models", "Not granted – the browser may clear models under storage pressure", "Protects downloaded models from automatic cleanup."));
   out.push(c("wasm", "WebAssembly", typeof WebAssembly === "object", "Supported", "Not supported", "Runs the Bergamot engine."));
   out.push(c("simd", "WebAssembly SIMD", (() => { try { return WebAssembly.validate(SIMD_PROBE); } catch { return false; } })(), "Supported", "Not supported – translation will be slower", "Speeds up neural inference."));

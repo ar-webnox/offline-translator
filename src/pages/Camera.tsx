@@ -59,12 +59,12 @@ export default function Camera() {
               <><Button variant="primary" onClick={start} disabled={phase === "requesting"}>{image ? <RefreshCw size={16} aria-hidden /> : <CameraIcon size={16} aria-hidden />}{image ? "Retake" : "Use camera"}</Button>
                 <Button onClick={() => picker.current?.click()}><ImageUp size={16} aria-hidden />Choose image</Button></>)}
             <input ref={picker} type="file" accept="image/*" hidden aria-label="Choose an image" onChange={(e) => { const f = e.target.files?.[0]; if (f) { stop(); setPhase("idle"); setError(null); setImage(URL.createObjectURL(f)); } e.target.value = ""; }} />
-            <Tip label="No OCR pack is installed yet."><span className="ms-auto"><Button disabled><ScanText size={16} aria-hidden />Recognize text</Button></span></Tip>
+            <Tip label="Text recognition isn’t available yet."><span className="ms-auto"><Button disabled><ScanText size={16} aria-hidden />Recognize text</Button></span></Tip>
           </div>
         </div>
         <div className="space-y-3">
           {error ? <Notice tone="danger" title="Camera unavailable">{error}</Notice> : null}
-          <Notice tone="neutral" icon={<ScanText size={17} />} title="Text recognition isn’t installed">Capturing works now. Reading and translating the text needs an OCR language pack, which is a separate download.</Notice>
+          <Notice tone="neutral" icon={<ScanText size={17} />} title="Text recognition isn’t available yet">Capturing and choosing images works. Reading and translating the text in them is planned for a later update.</Notice>
         </div>
       </div>
     </div>

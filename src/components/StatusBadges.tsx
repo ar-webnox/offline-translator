@@ -3,6 +3,7 @@ import { Badge } from "./ui/primitives";
 import { useOnline } from "@/lib/hooks";
 import { useT } from "@/i18n";
 import { registeredEngines } from "@/engines/registry";
+import { useModelStore } from "@/models/manager";
 
 export function ConnectionBadge() {
   const online = useOnline();
@@ -16,10 +17,11 @@ export function ConnectionBadge() {
 }
 
 export function EngineBadge() {
-  const n = registeredEngines().length;
+  const engines = registeredEngines().length;
+  const ready = useModelStore((st) => st.installed.filter((m) => m.status === "installed").length);
   return (
-    <Badge tone={n ? "ok" : "warn"} className="max-sm:hidden">
-      <Cpu size={13} aria-hidden />{n ? `${n} engine${n > 1 ? "s" : ""} ready` : "No engine installed"}
+    <Badge tone={engines && ready ? "ok" : "warn"} className="max-sm:hidden">
+      <Cpu size={13} aria-hidden />{!engines ? "No engine" : ready ? `${ready} model${ready > 1 ? "s" : ""} ready` : "No models installed"}
     </Badge>
   );
 }

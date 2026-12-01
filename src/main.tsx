@@ -12,4 +12,4 @@ registerEngine(bergamotEngine);
 document.title = brand.name;
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 if (import.meta.env.PROD) initPwa();
-if (import.meta.env.DEV) void Promise.all([import("./models/manager"), import("./db/db")]).then(([m, d]) => { (window as unknown as Record<string, unknown>).__studio = { ...m, ...d }; });
+if (import.meta.env.DEV) void Promise.all([import("./models/manager"), import("./db/db"), import("./engines/bergamot/engine")]).then(([m, d, e]) => { (window as unknown as Record<string, unknown>).__studio = { ...m, ...d, ...e }; });

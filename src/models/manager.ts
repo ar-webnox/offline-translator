@@ -2,22 +2,29 @@ import * as Comlink from "comlink";
 import { create } from "zustand";
 import { db } from "@/db/db";
 import type { DownloadWorkerApi, FileJob } from "./download.worker";
-import { readModelFile, removeAllModelFiles, removeModelFiles } from "./opfs";
+import { modelFileSize, readModelFile, removeAllModelFiles, removeModelFiles } from "./opfs";
+import { checkCompat } from "@/lib/compat";
 import { ACTIVE, canTransition, type CatalogEntry, type CatalogFile, type InstalledModel, type ModelStatus } from "./types";
 import { useSettings } from "@/stores/settings";
 import { ensureEnginePack } from "@/engines/enginePack";
 
 interface ModelStore {
   loaded: boolean;
+  /** Set when the local database itself can't be opened (e.g. private browsing). Models can't be managed then. */
+  error: string | null;
   installed: InstalledModel[];
   progress: Record<string, { received: number; total: number }>;
   refresh: () => Promise<void>;
 }
 export const useModelStore = create<ModelStore>((set) => ({
   loaded: false,
+  error: null,
   installed: [],
   progress: {},
-  refresh: async () => set({ installed: await db.models.toArray(), loaded: true }),
+  refresh: async () => {
+    try { set({ installed: await db.models.toArray(), loaded: true, error: null }); }
+    catch { set({ loaded: true, error: "Browser storage for model records isn’t available. Private or restricted windows often block it." }); }
+  },
 }));
 
 let worker: Comlink.Remote<DownloadWorkerApi> | undefined;
@@ -34,6 +41,18 @@ const toJob = (id: string, f: CatalogFile): FileJob => ({ modelId: id, path: f.p
 const wireBytes = (f: CatalogFile) => (f.compression === "gzip" ? (f.downloadBytes ?? f.bytes) : f.bytes);
 
 const running = new Map<string, CatalogEntry>();
+const RETRIES = 2;
+const verifiedThisSession = new Set<string>();
+async function attempt(entry: CatalogEntry, f: CatalogFile, done: Record<string, number>, wire: number) {
+  return api().downloadFile(
+    toJob(entry.id, f),
+    Comlink.proxy((received: number) => {
+      done[f.path] = received;
+      useModelStore.setState((s) => ({ progress: { ...s.progress, [entry.id]: { received: Object.values(done).reduce((a, b) => a + b, 0), total: wire } } }));
+    }),
+    Comlink.proxy(() => { void setStatus(entry.id, "verifying"); }),
+  );
+}
 export type InstallResult = { ok: true } | { ok: false; message: string; paused?: boolean };
 
 function record(entry: CatalogEntry): InstalledModel {
@@ -41,11 +60,26 @@ function record(entry: CatalogEntry): InstalledModel {
     attribution: entry.attribution, files: entry.files, metrics: entry.metrics, status: "queued" };
 }
 
+/** A catalog-shaped entry rebuilt from an installed record, so repair/resume works with no catalog available (offline). */
+export function entryOf(m: InstalledModel): CatalogEntry | null {
+  if (!m.files?.length) return null;
+  return { id: m.id, engine: m.engine, from: m.from, to: m.to, version: m.version, bytes: m.bytes, downloadBytes: m.downloadBytes, license: m.license, attribution: m.attribution, metrics: m.metrics, files: m.files };
+}
+
 export const modelManager = {
-  /** On startup: anything mid-download when the page closed becomes `paused` (resumable). */
+  /** On startup: interrupted downloads become `paused` (resumable) and installed models whose files vanished
+   *  (the browser cleared storage) are flagged `failed` – never deleted – so the person can re-download or remove them. */
   async recover() {
-    const stale = await db.models.where("status").anyOf([...ACTIVE]).toArray();
-    for (const m of stale) await db.models.update(m.id, { status: "paused" });
+    try {
+      const stale = await db.models.where("status").anyOf([...ACTIVE]).toArray();
+      for (const m of stale) await db.models.update(m.id, { status: "paused" });
+      for (const m of await db.models.where("status").equals("installed").toArray()) {
+        for (const f of m.files ?? []) {
+          const size = await modelFileSize(m.id, f.path);
+          if (size !== f.bytes) { await db.models.update(m.id, { status: "failed", error: size === null ? `${f.path} is missing from this device. The browser may have cleared storage. Download this model again.` : `${f.path} has the wrong size. Verify or re-download this model.` }); break; }
+        }
+      }
+    } catch { /* surfaced by refresh() below */ }
     await useModelStore.getState().refresh();
   },
 
@@ -57,6 +91,8 @@ export const modelManager = {
 
   async install(entry: CatalogEntry): Promise<InstallResult> {
     if (running.has(entry.id)) return { ok: true };
+    const compat = checkCompat();
+    if (!compat.ok) return { ok: false, message: `This browser can’t install models (${compat.missing.map((m) => m.label).join(", ")}).` };
     if (useSettings.getState().wifiOnlyDownloads) {
       const conn = (navigator as Navigator & { connection?: { type?: string } }).connection;
       if (conn?.type === "cellular") return { ok: false, message: "Downloads are limited to Wi-Fi. Change this in Settings." };
@@ -70,6 +106,8 @@ export const modelManager = {
     }
 
     running.set(entry.id, entry);
+    verifiedThisSession.delete(entry.id + entry.version);
+    const wasInstalled = existing?.status === "installed";
     if (existing) await db.models.update(entry.id, { ...record(entry), status: existing.status === "installed" ? "installed" : "queued" }); else await db.models.add(record(entry));
     await setStatus(entry.id, "downloading", { error: undefined });
     try {
@@ -78,19 +116,19 @@ export const modelManager = {
 
     const done: Record<string, number> = {};
     for (const f of entry.files) {
-      const res = await api().downloadFile(
-        toJob(entry.id, f),
-        Comlink.proxy((received: number) => {
-          done[f.path] = received;
-          useModelStore.setState((s) => ({ progress: { ...s.progress, [entry.id]: { received: Object.values(done).reduce((a, b) => a + b, 0), total: wire } } }));
-        }),
-        Comlink.proxy(() => { void setStatus(entry.id, "verifying"); }),
-      );
+      // Transient network failures retry automatically (resuming from the bytes already saved); anything else stops.
+      let res = await attempt(entry, f, done, wire);
+      for (let n = 1; !res.ok && (res.reason === "http" || res.reason === "stalled") && n <= RETRIES && running.has(entry.id); n++) {
+        await new Promise((r) => setTimeout(r, 1500 * n));
+        if (!running.has(entry.id)) break;
+        res = await attempt(entry, f, done, wire);
+      }
       if (!res.ok) {
         running.delete(entry.id);
         if (res.reason === "aborted") { await setStatus(entry.id, "paused"); return { ok: false, message: res.message, paused: true }; }
-        if (res.reason === "storage") await removeModelFiles(entry.id);
-        await setStatus(entry.id, "failed", { error: res.message });
+        // Out of space: free what this attempt wrote – but never touch a model that was already installed and working.
+        if (res.reason === "storage" && !existing) await removeModelFiles(entry.id);
+        await setStatus(entry.id, "failed", { error: wasInstalled ? `Repair failed: ${res.message}` : res.message });
         clearProgress(entry.id);
         return { ok: false, message: res.message };
       }
@@ -102,6 +140,37 @@ export const modelManager = {
     await setStatus(entry.id, "verifying");
     await setStatus(entry.id, "installed", { installedAt: Date.now(), error: undefined });
     return { ok: true };
+  },
+
+  /** Hash-checks a model the first time it is used in this page session (a few hundred ms), so silent corruption can never
+   *  reach the engine and produce plausible-looking garbage. */
+  async ensureIntact(m: InstalledModel): Promise<{ ok: true } | { ok: false; message: string }> {
+    if (verifiedThisSession.has(m.id + m.version)) return { ok: true };
+    for (const f of m.files ?? []) {
+      const r = await api().verifyFile(toJob(m.id, f));
+      if (!r.ok) return { ok: false, message: r.message };
+    }
+    verifiedThisSession.add(m.id + m.version);
+    return { ok: true };
+  },
+
+  /** Re-checks every file of an installed model against its catalog hash. Reports; never deletes. */
+  async verify(id: string): Promise<{ ok: boolean; message: string }> {
+    const m = await db.models.get(id);
+    if (!m?.files) return { ok: false, message: "This model has no file list to check." };
+    verifiedThisSession.delete(m.id + m.version);
+    for (const f of m.files) {
+      const r = await api().verifyFile(toJob(id, f));
+      if (!r.ok) {
+        await db.models.update(id, { status: "failed", error: `${r.message} Choose “Try again” to repair it.` });
+        await useModelStore.getState().refresh();
+        return { ok: false, message: r.message };
+      }
+    }
+    verifiedThisSession.add(m.id + m.version);
+    if (m.status === "failed") await db.models.update(id, { status: "installed", error: undefined });
+    await useModelStore.getState().refresh();
+    return { ok: true, message: "All files match their official checksums." };
   },
 
   /** Stops the transfer but keeps what was downloaded so it can resume. */
@@ -116,6 +185,7 @@ export const modelManager = {
 
   async remove(id: string) {
     running.delete(id);
+    for (const k of [...verifiedThisSession]) if (k.startsWith(id)) verifiedThisSession.delete(k);
     await db.models.update(id, { status: "removing" });
     await removeModelFiles(id);
     await db.models.delete(id);

@@ -5,7 +5,6 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Tip } from "@/components/ui/Tooltip";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { registeredEngines } from "@/engines/registry";
 
 const FORMATS = ["txt", "md", "html", "htm", "srt", "vtt", "docx", "pdf"] as const;
 const LARGE = 25 * 1024 * 1024;
@@ -20,11 +19,10 @@ export default function Documents() {
     const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
     return { id: nextId++, file, ext, supported: (FORMATS as readonly string[]).includes(ext) };
   })]);
-  const engines = registeredEngines().length;
 
   return (
     <div>
-      <PageHeader title="Documents" description="Translate whole files on this device. Files are read locally and never uploaded." />
+      <PageHeader title="Documents" description="Document translation isn’t available yet. You can list files here, but nothing is translated. To translate text now, paste it into the Translator." />
       <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}
         className={cn("rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors", over ? "border-accent bg-accent-soft" : "border-line-strong bg-surface")}>
         <FileUp size={26} className="mx-auto text-ink-3" aria-hidden />
@@ -36,23 +34,23 @@ export default function Documents() {
 
       <div className="mt-6">
         {items.length === 0 ? (
-          <EmptyState icon={<FileText size={22} />} title="No documents yet">Add a file to see it here. Translation starts once an engine and the right language model are installed.</EmptyState>
+          <EmptyState icon={<FileText size={22} />} title="No documents yet">Files you add are only listed on this page and are never uploaded. Translating them is planned for a later update.</EmptyState>
         ) : (
-          <Section title={`${items.length} file${items.length > 1 ? "s" : ""}`} description={engines ? "Choose languages to translate." : "Waiting for a translation engine – files stay queued on this page only."}>
+          <Section title={`${items.length} file${items.length > 1 ? "s" : ""}`} description="Listed on this page only. Nothing is translated or stored.">
             <ul className="divide-y divide-line">
               {items.map((it) => (
                 <li key={it.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
                   <FileText size={20} className="shrink-0 text-ink-3" aria-hidden />
                   <div className="min-w-0 flex-1 basis-48"><p className="truncate text-sm font-medium">{it.file.name}</p><p className="tabular text-[13px] text-ink-3">{formatBytes(it.file.size)}{it.file.size > LARGE ? " · large file" : ""}</p></div>
                   {it.supported ? <Badge tone="neutral">{it.ext.toUpperCase()}</Badge> : <Badge tone="danger"><TriangleAlert size={12} aria-hidden />Unsupported format</Badge>}
-                  {it.supported ? <Badge tone="warn">Waiting for an engine</Badge> : null}
+                  {it.supported ? <Badge tone="neutral">Translation not available yet</Badge> : null}
                   <Tip label="Remove from list"><IconButton label={`Remove ${it.file.name}`} size="sm" onClick={() => setItems((c) => c.filter((x) => x.id !== it.id))}><Trash2 size={16} /></IconButton></Tip>
                 </li>
               ))}
             </ul>
             <div className="flex justify-end gap-2 border-t border-line px-5 py-3.5">
               <Button variant="ghost" onClick={() => setItems([])}>Clear list</Button>
-              <Tip label="No translation engine is installed yet."><span><Button variant="primary" disabled>Translate documents</Button></span></Tip>
+              <Tip label="Document translation isn’t implemented yet."><span><Button variant="primary" disabled>Translate documents</Button></span></Tip>
             </div>
           </Section>
         )}

@@ -7,10 +7,11 @@ import * as Comlink from "comlink";
 import { createSHA256 } from "hash-wasm";
 
 export interface FileJob { modelId: string; path: string; url: string; bytes: number; sha256: string; compression?: "gzip"; downloadBytes?: number }
-export type FailReason = "aborted" | "size-mismatch" | "hash-mismatch" | "http" | "storage" | "decode";
+export type FailReason = "aborted" | "stalled" | "unsupported" | "size-mismatch" | "hash-mismatch" | "http" | "storage" | "decode";
 export type FileResult = { ok: true; skippedDownload?: boolean } | { ok: false; reason: FailReason; message: string };
 
 const controllers = new Map<string, AbortController>();
+const STALL_MS = 30_000; // no bytes for this long = the connection is dead; partial data is kept for resume
 const keyOf = (j: { modelId: string; path: string }) => `${j.modelId}:${j.path}`;
 
 async function dirFor(modelId: string, path: string, create: boolean): Promise<{ dir: FileSystemDirectoryHandle; name: string }> {
@@ -64,6 +65,8 @@ const api = {
   cancel(key: string) { controllers.get(key)?.abort(); },
 
   async downloadFile(job: FileJob, onProgress: (received: number, total: number) => void, onVerifying: () => void): Promise<FileResult> {
+    if (typeof FileSystemFileHandle === "undefined" || typeof FileSystemFileHandle.prototype.createSyncAccessHandle !== "function")
+      return { ok: false, reason: "unsupported", message: "This browser can’t write model files (fast file access in Workers is missing). Update your browser or use Chrome, Edge, Safari 15.2+ or Firefox 111+." };
     const ac = new AbortController();
     controllers.set(keyOf(job), ac);
     const wire = job.compression === "gzip" ? job.path + ".gz" : job.path;
@@ -81,6 +84,10 @@ const api = {
       if (have > wireBytes) { ah.truncate(0); have = 0; }
       try {
         if (have < wireBytes) {
+          let stalled = false;
+          let watchdog = setTimeout(() => { stalled = true; ac.abort(); }, STALL_MS);
+          const kick = () => { clearTimeout(watchdog); watchdog = setTimeout(() => { stalled = true; ac.abort(); }, STALL_MS); };
+          try {
           const res = await fetch(job.url, { headers: have ? { Range: `bytes=${have}-` } : {}, signal: ac.signal });
           if (!res.ok || !res.body) return { ok: false, reason: "http", message: `The download server responded with HTTP ${res.status}.` };
           if (have && res.status !== 206) { ah.truncate(0); have = 0; } // Range ignored → restart cleanly
@@ -88,12 +95,17 @@ const api = {
           for (;;) {
             const { value, done } = await reader.read();
             if (done) break;
-            ah.write(value, { at: have }); have += value.byteLength;
+            ah.write(value, { at: have }); have += value.byteLength; kick();
             onProgress(have, wireBytes);
           }
           ah.flush();
+          } catch (e) { if (stalled) return { ok: false, reason: "stalled", message: "The connection stalled. Your progress is saved; try again." }; throw e; }
+          finally { clearTimeout(watchdog); }
         }
-        if (ah.getSize() !== wireBytes) return { ok: false, reason: "size-mismatch", message: `Expected ${wireBytes} bytes but received ${ah.getSize()}.` };
+        const got = ah.getSize();
+        // Ended early (connection closed cleanly mid-file): progress is kept and the manager resumes with a Range request.
+        if (got < wireBytes) return { ok: false, reason: "http", message: "The download ended early. Your progress is saved." };
+        if (got !== wireBytes) { ah.truncate(0); return { ok: false, reason: "size-mismatch", message: `Expected ${wireBytes} bytes but received ${got}.` }; }
       } finally { try { ah.close(); } catch { /* closed */ } ah = undefined; }
 
       onVerifying();
@@ -115,6 +127,15 @@ const api = {
       if (!r.ok && (r.reason === "decode" || r.reason === "storage")) { await removeFile(job.modelId, job.path); if (r.reason === "decode") await removeFile(job.modelId, wire); }
       return r;
     } finally { controllers.delete(keyOf(job)); }
+  },
+
+  /** Re-hashes an installed file against its catalog hash (detects silent corruption). Never modifies anything. */
+  async verifyFile(job: FileJob): Promise<FileResult> {
+    try {
+      const f = await (await handle(job.modelId, job.path, false)).getFile();
+      if (f.size !== job.bytes) return { ok: false, reason: "size-mismatch", message: `${job.path} has the wrong size.` };
+      return (await sha256Of(f)) === job.sha256.toLowerCase() ? { ok: true } : { ok: false, reason: "hash-mismatch", message: `${job.path} is corrupted.` };
+    } catch { return { ok: false, reason: "size-mismatch", message: `${job.path} is missing.` }; }
   },
 
   /** Manual import: a file chosen by the person (raw or .gz). Verified against the same catalog hash. */

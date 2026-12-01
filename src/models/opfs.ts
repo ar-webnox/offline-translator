@@ -68,3 +68,14 @@ export async function readModelFile(modelId: string, path: string): Promise<Arra
   for (const p of parts) dir = await dir.getDirectoryHandle(p);
   return (await (await dir.getFileHandle(name)).getFile()).arrayBuffer();
 }
+
+/** Size of a stored model file or null when it is missing. Cheap check used before loading a model. */
+export async function modelFileSize(modelId: string, path: string): Promise<number | null> {
+  try {
+    let dir = await (await root(false)).getDirectoryHandle(modelId);
+    const parts = path.split("/");
+    const name = parts.pop() as string;
+    for (const p of parts) dir = await dir.getDirectoryHandle(p);
+    return (await (await dir.getFileHandle(name)).getFile()).size;
+  } catch { return null; }
+}

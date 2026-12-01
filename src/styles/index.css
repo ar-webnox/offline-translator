@@ -100,6 +100,12 @@ html[lang="ar"] body, html[lang="ur"] body { font-family: "Noto Naskh Arabic Var
   :where(a, button, input, textarea, select, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 }
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* Older WebKit/Blink builds ignore the standard properties above; keep scrollbars consistent there too. */
+@supports not (scrollbar-width: thin) {
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  *::-webkit-scrollbar-track { background: transparent; }
+}
 
 .display { font-family: var(--font-serif); font-variation-settings: "opsz" 60; letter-spacing: -0.015em; }
 html[lang="ar"] .display, html[lang="ur"] .display { font-family: "Noto Naskh Arabic Variable", var(--font-serif); letter-spacing: 0; }

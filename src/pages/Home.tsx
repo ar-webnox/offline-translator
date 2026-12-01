@@ -29,7 +29,7 @@ export default function Home() {
     { done: shellCached === true, title: "App available offline", detail: shellCached === null ? "Checking…" : shellCached ? "The app itself loads without a connection." : "Not yet cached. Open the installed or production build once while online." },
     { done: storage.persisted === true, title: "Models protected from cleanup", detail: storage.persisted ? "Persistent storage is on." : "Ask the browser not to clear downloaded models.",
       action: storage.persisted ? null : <Button size="sm" onClick={async () => { (await storage.requestPersist()) ? toast.success("Storage is now persistent") : toast.warning("The browser declined", "Some browsers allow this only for installed or frequently used apps."); }}>Request</Button> },
-    { done: engines > 0, title: "Translation engine", detail: engines ? `${engines} engine${engines > 1 ? "s" : ""} integrated.` : "No engine is integrated yet. Engines arrive as separate modules.", action: <Link to="/models?tab=engines"><Button size="sm">View engines</Button></Link> },
+    { done: engines > 0, title: "Translation engine", detail: engines ? "Bergamot runs on this device." : "No engine is available in this browser.", action: <Link to="/models?tab=engines"><Button size="sm">View engines</Button></Link> },
     { done: installed.length > 0, title: "Language models", detail: installed.length ? `${installed.length} installed.` : "Download the language pairs you need.", action: <Link to="/models"><Button size="sm">Open models</Button></Link> },
   ];
   const ready = steps.every((s) => s.done);
@@ -68,9 +68,9 @@ export default function Home() {
       <Section title="What works offline" description="Availability reflects what is installed and integrated on this device right now." className="mt-6">
         <ul className="divide-y divide-line">
           {([
-            ["Text translation", engines && installed.length ? ["ok", "Ready"] : engines ? ["warn", "Needs a model"] : ["neutral", "Needs an engine"], "Local engines, models stored on this device."],
-            ["Documents", engines && installed.length ? ["ok", "Ready"] : ["neutral", "Needs an engine"], "Parsing happens on this device."],
-            ["Camera & OCR", ["warn", "Capture only"], "You can capture images now. Text recognition needs an OCR pack."],
+            ["Text translation", engines && installed.length ? ["ok", "Ready"] : engines ? ["warn", "Needs a model"] : ["neutral", "Needs an engine"], "Runs on this device with the models you install."],
+            ["Documents", ["neutral", "Not available yet"], "Files can be listed, but translating whole documents isn’t built yet. Paste text into the Translator instead."],
+            ["Camera & OCR", ["warn", "Capture only"], "You can capture images. Reading the text in them isn’t available yet."],
             ["Dictionary", ["neutral", "Not available yet"], "Dictionary packs will be downloadable."],
             ["Speech input and playback", ["neutral", "Not available yet"], "Depends on device voices and optional speech packs."],
           ] as const).map(([name, [tone, label], note]) => (

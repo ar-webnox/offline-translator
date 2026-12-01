@@ -1,4 +1,4 @@
-import { ArrowRight, Download, FileDown, Pause, Play, RotateCw, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowRight, Download, FileDown, Pause, Play, RotateCw, ShieldCheck, ShieldQuestion, Trash2, X } from "lucide-react";
 import { Badge, Progress, Spinner } from "./ui/primitives";
 import { Button, IconButton } from "./ui/Button";
 import { Tip } from "./ui/Tooltip";
@@ -16,11 +16,11 @@ export interface ModelView {
   /** Why downloading is not possible right now (e.g. the engine isn't integrated). */
   blockedReason?: string;
 }
-interface Props { model: ModelView; onInstall?: () => void; onPause?: () => void; onCancel?: () => void; onRemove?: () => void; onExport?: () => void }
+interface Props { model: ModelView; onInstall?: () => void; onPause?: () => void; onCancel?: () => void; onRemove?: () => void; onExport?: () => void; onVerify?: () => void; verifying?: boolean }
 
 const quality = { high: ["ok", "High quality"], good: ["accent", "Good quality"], basic: ["neutral", "Basic quality"] } as const;
 
-export function ModelCard({ model: m, onInstall, onPause, onCancel, onRemove, onExport }: Props) {
+export function ModelCard({ model: m, onInstall, onPause, onCancel, onRemove, onExport, onVerify, verifying }: Props) {
   const from = getLanguage(m.from), to = getLanguage(m.to);
   const engine = ENGINE_CATALOG.find((e) => e.id === m.engine)?.name ?? m.engine;
   const wire = m.downloadBytes ?? m.bytes;
@@ -55,10 +55,12 @@ export function ModelCard({ model: m, onInstall, onPause, onCancel, onRemove, on
           : <div className="flex gap-1.5"><dt className="text-ink-3">Size</dt><dd className="tabular font-medium">{formatBytes(m.bytes)}</dd></div>}
         <div className="flex gap-1.5"><dt className="text-ink-3">Version</dt><dd className="font-medium">{m.version}</dd></div>
         <div className="flex gap-1.5"><dt className="text-ink-3">Licence</dt><dd className="font-medium">{m.license}</dd></div>
-        {m.quality ? <div><Badge tone={quality[m.quality][0]}>{quality[m.quality][1]}</Badge></div> : null}
-        {m.comet ? <div><Tip label="Mozilla’s COMET22 score on FLORES. Useful for comparing versions of one language pair, not different pairs."><span><Badge>COMET {m.comet.toFixed(2)}</Badge></span></Tip></div> : null}
-        {m.imported ? <div><Badge>Imported from files</Badge></div> : null}
-      </dl>
+        </dl>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 empty:hidden">
+        {m.quality ? <span><Badge tone={quality[m.quality][0]}>{quality[m.quality][1]}</Badge></span> : null}
+        {m.comet ? <span><Tip label="Mozilla’s COMET22 score on FLORES. Useful for comparing versions of one language pair, not different pairs."><span><Badge>COMET {m.comet.toFixed(2)}</Badge></span></Tip></span> : null}
+        {m.imported ? <span><Badge>Imported from files</Badge></span> : null}
+      </div>
 
       {(m.status === "downloading" || m.status === "paused") && pct !== null ? (
         <div className="mt-4">
@@ -79,9 +81,10 @@ export function ModelCard({ model: m, onInstall, onPause, onCancel, onRemove, on
           </span></Tip>
         ) : null}
         {m.status === "downloading" ? <><Button size="sm" onClick={onPause}><Pause size={15} aria-hidden />Pause</Button><Button size="sm" variant="ghost" onClick={onCancel}><X size={15} aria-hidden />Cancel</Button></> : null}
+        {m.status === "installed" && onVerify ? <Tip label="Re-check every file against its official checksum"><Button size="sm" variant="ghost" onClick={onVerify} disabled={verifying}>{verifying ? <Spinner size={14} /> : <ShieldQuestion size={15} aria-hidden />}Verify</Button></Tip> : null}
         {m.status === "installed" && onExport ? <Tip label="Save the model files to share or back up"><Button size="sm" variant="ghost" onClick={onExport}><FileDown size={15} aria-hidden />Export</Button></Tip> : null}
         {m.status === "paused" ? <Button size="sm" variant="primary" onClick={onInstall}><Play size={15} aria-hidden />Resume</Button> : null}
-        {m.status === "failed" ? <Button size="sm" variant="primary" onClick={onInstall}><RotateCw size={15} aria-hidden />Try again</Button> : null}
+        {m.status === "failed" && onInstall ? <Button size="sm" variant="primary" onClick={onInstall}><RotateCw size={15} aria-hidden />Try again</Button> : null}
         {(m.status === "installed" || m.status === "paused" || m.status === "failed") ? (
           <Tip label="Remove from this device"><IconButton label={`Remove ${from?.name ?? m.from} to ${to?.name ?? m.to} model`} size="sm" onClick={onRemove} disabled={busy}><Trash2 size={16} /></IconButton></Tip>
         ) : null}

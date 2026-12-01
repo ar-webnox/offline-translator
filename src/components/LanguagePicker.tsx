@@ -13,9 +13,11 @@ interface Props {
   detected?: string | null;
   exclude?: string | null;
   align?: "start" | "end";
+  /** Stable hook for tests and analytics; the accessible name comes from the visible text. */
+  kind: "from" | "to";
 }
 
-export function LanguagePicker({ value, onChange, label, allowAuto, detected, exclude, align = "start" }: Props) {
+export function LanguagePicker({ value, onChange, label, allowAuto, detected, exclude, align = "start", kind }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -38,14 +40,14 @@ export function LanguagePicker({ value, onChange, label, allowAuto, detected, ex
   return (
     <P.Root open={open} onOpenChange={setOpen}>
       <P.Trigger asChild>
-        <button aria-label={`${label}: ${text}`}
+        <button data-picker={kind}
           className="group flex min-w-0 max-w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start transition-colors hover:bg-sunken data-[state=open]:bg-sunken">
           <span className="min-w-0">
             <span className="block text-[11px] font-medium leading-none text-ink-3">{label}</span>
             <span className="display mt-1 flex items-center gap-2 text-[22px] font-medium leading-tight sm:text-2xl">
               {value === AUTO && !current ? <ScanSearch size={20} className="shrink-0 text-accent max-sm:hidden" aria-hidden /> : null}
               <span className="truncate">{value === AUTO && !current ? <><span className="max-sm:hidden">{text}</span><span className="sm:hidden">{t("tr.detectShort")}</span></> : text}</span>
-              {value === AUTO && current ? <span className="rounded-full bg-accent-soft px-2 py-0.5 font-sans text-[11px] font-medium tracking-normal text-accent">{t("tr.detected")}</span> : null}
+              {value === AUTO && current ? <span className="rounded-full bg-accent-soft px-2 py-0.5 font-sans text-[11px] font-medium tracking-normal text-accent max-sm:hidden">{t("tr.detected")}</span> : null}
             </span>
           </span>
           <ChevronDown size={16} className="shrink-0 text-ink-3 transition-transform group-data-[state=open]:rotate-180" aria-hidden />

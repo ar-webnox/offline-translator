@@ -37,7 +37,7 @@ def install(pg, a, b):
     c = card(pg, a, b); c.get_by_role("button", name=re.compile("^Download")).click()
     c.get_by_text("Installed", exact=True).wait_for(timeout=120000)
 def pick(pg, label, name):
-    pg.locator(f"button[aria-label^='{label}']").click(); pg.get_by_placeholder("Search languages").fill(name)
+    pg.locator(f"button[data-picker='{label.lower()}']").click(); pg.get_by_placeholder("Search languages").fill(name)
     opt = pg.get_by_role("option", name=re.compile(f"^{name}")).first
     try: opt.wait_for(timeout=2500)
     except Exception: return False            # the other side already uses this language (pickers hide it)

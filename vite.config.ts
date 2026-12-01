@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 // The product name is configuration (VITE_APP_NAME). This plugin applies it to the HTML shell.
 function brandHtml(name: string, tagline: string): Plugin {
@@ -21,7 +22,10 @@ export default defineConfig(({ mode }) => {
   const shortName = env.VITE_APP_SHORT_NAME || name;
   const tagline = env.VITE_APP_TAGLINE || "Translate privately, on your own device.";
   return {
-    define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+    define: {
+      __APP_VERSION__: JSON.stringify(pkg.version),
+      __BERGAMOT_VERSION__: JSON.stringify(JSON.parse(readFileSync("node_modules/@mkljczk/bergamot-translator/package.json", "utf8")).version),
+    },
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     plugins: [
       react(),

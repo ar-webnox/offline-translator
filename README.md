@@ -17,8 +17,17 @@ Set `VITE_APP_NAME` (and `VITE_APP_SHORT_NAME`, `VITE_APP_TAGLINE`) in `.env`. N
 ## Model catalog
 `VITE_CATALOG_URL=/catalog.json` (default) serves `public/catalog.json` from Vercel. Regenerate with `npm run catalog`. Model files live on a free public GitHub mirror pinned by commit (`scripts/mirror-models.mjs` makes your own). Schema: `src/models/catalog.ts`.
 
-## Verify offline behaviour
-`npm run build && sh spikes/servers.sh && python3 spikes/verify-offline.py` (or pass your deployed URL).
+## Verification scripts (real models, real browser)
+Run `npm run build && sh spikes/servers.sh` first (serves the production build on :4173). All scripts take an optional base URL, so they can be pointed at your Vercel deployment.
+| Script | What it proves |
+|---|---|
+| `spikes/verify-offline.py` | download → verify → install → close browser → go offline → translate → no external requests → no re-download |
+| `spikes/verify-reliability.py` | corruption, missing files, repair, unsupported pairs, limits, Stop, responsiveness, history, retry, simulated no-OPFS / low storage |
+| `spikes/verify-all-pairs.py` | a real translation for every catalog pair (needs `npx vite --port 4175`) |
+| `spikes/verify-pwa.py` | service worker, update prompt, update applied, data kept, offline after update |
+| `spikes/verify-lowend.py` | emulated phone with a 6x slower CPU stays responsive |
+| `spikes/verify-a11y.py` | axe-core WCAG A/AA audit + keyboard checks (`npm i axe-core` in any folder, set `AXE`) |
+| `spikes/verify-resume.py` | pause, resume and cancel against the real mirror (dev server) |
 
 ## Layout
 ```
